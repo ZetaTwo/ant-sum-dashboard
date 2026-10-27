@@ -102,9 +102,17 @@ pub struct DistanceAccumulator {
 impl DistanceAccumulator {
     /// Feeds one raw distance byte received at `at`, returning the updated
     /// cumulative total. The first byte received establishes a baseline and
-    /// adds nothing.
-    pub fn accumulate(&mut self, raw_byte: u8, at: Instant) -> f64 {
-        if let Some((last, last_at)) = self.last {
+    /// adds nothing, as does any byte from equipment that isn't in use:
+    /// machines reset their counter between workouts, and after a long
+    /// silence (e.g. asleep during a rest) any jump would look plausible.
+    pub fn accumulate(&mut self, raw_byte: u8, fe_state: FeState, at: Instant) -> f64 {
+        let idle = matches!(
+            fe_state,
+            FeState::Asleep | FeState::Ready | FeState::Finished
+        );
+        if let Some((last, last_at)) = self.last
+            && !idle
+        {
             let elapsed = at.saturating_duration_since(last_at).max(BROADCAST_PERIOD);
             let max_plausible_m =
                 MAX_PLAUSIBLE_SPEED_MPS * elapsed.as_secs_f64() + DISTANCE_SLACK_M;
@@ -151,8 +159,12 @@ mod tests {
         }
 
         fn feed_after(&mut self, gap: Duration, raw_byte: u8) -> f64 {
+            self.feed_in_state(gap, raw_byte, FeState::InUse)
+        }
+
+        fn feed_in_state(&mut self, gap: Duration, raw_byte: u8, fe_state: FeState) -> f64 {
             self.at += gap;
-            self.acc.accumulate(raw_byte, self.at)
+            self.acc.accumulate(raw_byte, fe_state, self.at)
         }
     }
 
@@ -290,5 +302,35 @@ mod tests {
         acc.feed(200);
         // E.g. readings missed during a reconnect: 156 m over 30 s is fine.
         assert_eq!(acc.feed_after(Duration::from_secs(30), 100), 156.0);
+    }
+
+    #[test]
+    fn accumulator_ignores_counter_reset_while_not_in_use() {
+        let mut acc = Feeder::new();
+        acc.feed(117);
+        acc.feed(137);
+        // Asleep through a long rest, then woken with its counter reset.
+        // Wrapping 137 -> 0 would read as a plausible 119 m over 3 minutes.
+        acc.feed_in_state(Duration::from_secs(180), 0, FeState::Ready);
+        assert_eq!(acc.feed(3), 23.0);
+    }
+
+    #[test]
+    fn accumulator_counts_nothing_while_not_in_use() {
+        let mut acc = Feeder::new();
+        acc.feed(10);
+        for state in [FeState::Finished, FeState::Asleep, FeState::Ready] {
+            assert_eq!(acc.feed_in_state(Duration::from_secs(1), 20, state), 0.0);
+        }
+    }
+
+    #[test]
+    fn accumulator_counts_unknown_state_as_in_use() {
+        let mut acc = Feeder::new();
+        acc.feed_in_state(Duration::from_secs(1), 10, FeState::Unknown(0));
+        assert_eq!(
+            acc.feed_in_state(Duration::from_secs(1), 30, FeState::Unknown(0)),
+            20.0
+        );
     }
 }

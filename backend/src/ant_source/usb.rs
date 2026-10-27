@@ -276,10 +276,11 @@ fn to_device_update(message: &RxMessage, accumulators: &mut Accumulators) -> Opt
 
     let device_id = channel_id.device_number;
     let timestamp = Instant::now();
-    let distance_m = accumulators
-        .entry(device_id)
-        .or_default()
-        .accumulate(distance_raw, timestamp);
+    let distance_m = accumulators.entry(device_id).or_default().accumulate(
+        distance_raw,
+        page.fe_state,
+        timestamp,
+    );
 
     Some(DeviceUpdate {
         device_id,
