@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "ant-sum-dashboard"
-version = "2.0.1"
+version = "2.0.2"
 dependencies = [
  "ant",
  "anyhow",
