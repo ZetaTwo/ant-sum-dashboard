@@ -43,26 +43,6 @@ const rows = computed(() => [...props.devices].sort((a, b) => a.device_id - b.de
 </template>
 
 <style scoped>
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-th,
-td {
-  text-align: left;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--color-border);
-}
-
-th {
-  color: var(--color-muted);
-  font-weight: 500;
-  font-size: 0.85rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
 tr.stale {
   opacity: 0.4;
 }

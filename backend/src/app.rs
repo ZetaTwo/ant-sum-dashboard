@@ -55,6 +55,7 @@ pub async fn run(
     let initial_state = WsMessage::State {
         set: None,
         session: None,
+        periods: Vec::new(),
         devices: Vec::new(),
     };
     let (state_tx, state_rx) = watch::channel(initial_state);

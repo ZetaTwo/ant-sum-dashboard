@@ -34,6 +34,9 @@ per-device breakdown, streamed to a browser in real time.
   - A **session** spans consecutive sets and resets to zero once
     `--session-timeout-secs` pass after a set with no new set and activity
     below `--set-min-speed-mps`.
+  - Each finished set, and each rest once the next set starts, is logged
+    to a table next to the per-device breakdown, most recent first. The log
+    is cleared along with the session.
 - `fe_c.rs` parses ANT+ FE-C page 16 ("General FE Data") itself — the `ant`
   crate this project depends on has no built-in FE-C profile support.
 

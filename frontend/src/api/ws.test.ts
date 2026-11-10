@@ -25,7 +25,7 @@ class FakeWebSocket {
   }
 }
 
-const STATE: StateMessage = { type: "state", set: null, session: null, devices: [] };
+const STATE: StateMessage = { type: "state", set: null, session: null, periods: [], devices: [] };
 
 let messages: StateMessage[];
 let changes: boolean[];

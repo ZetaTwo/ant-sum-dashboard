@@ -73,6 +73,22 @@ pub struct SessionView {
     pub started_at_ms: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PeriodKind {
+    Set,
+    Rest,
+}
+
+/// A finished set, or the rest between two sets.
+#[derive(Debug, Clone, Serialize)]
+pub struct PeriodView {
+    pub kind: PeriodKind,
+    pub distance_m: f64,
+    pub started_at_ms: u64,
+    pub ended_at_ms: u64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WsMessage {
@@ -83,6 +99,9 @@ pub enum WsMessage {
         /// `None` until the first set starts, and again after the session
         /// times out.
         session: Option<SessionView>,
+        /// The session's finished sets and the rests between them, oldest
+        /// first. A rest is added once the set after it starts.
+        periods: Vec<PeriodView>,
         devices: Vec<DeviceRow>,
     },
 }

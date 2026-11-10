@@ -7,6 +7,7 @@
 //!   until the next one starts.
 //! - A **session** spans consecutive sets and ends after
 //!   `Config::session_timeout` without a new set, which resets the display.
+//!   It keeps a log of its finished sets and the rests between them.
 //!
 //! Both are presentation-layer only: they're baselines snapshotted from the
 //! per-device totals, which themselves are never reset.
@@ -16,7 +17,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tokio::sync::{mpsc, watch};
 
-use crate::types::{DeviceRow, DeviceUpdate, SessionView, SetView, WsMessage};
+use crate::types::{
+    DeviceRow, DeviceUpdate, PeriodKind, PeriodView, SessionView, SetView, WsMessage,
+};
 
 /// Detection windows in 1 s ticks; activity is averaged over `FAST_WINDOW`
 /// since distance moves in 1 m steps.
@@ -97,6 +100,8 @@ pub struct AppState {
     history: VecDeque<Sample>,
     session: Option<Session>,
     set: Option<Set>,
+    /// Finished sets and rests of the current session, oldest first.
+    periods: Vec<PeriodView>,
     /// Consecutive ticks the pending start or end condition has held.
     hold: usize,
 }
@@ -109,6 +114,7 @@ impl AppState {
             history: VecDeque::with_capacity(HISTORY_LEN + 1),
             session: None,
             set: None,
+            periods: Vec::new(),
             hold: 0,
         }
     }
@@ -240,6 +246,17 @@ impl AppState {
             .unwrap_or(len - window);
         let start = &self.history[first_active - 1];
 
+        if let Some(Set {
+            ended: Some(end), ..
+        }) = &self.set
+        {
+            self.periods.push(PeriodView {
+                kind: PeriodKind::Rest,
+                distance_m: total_since(&end.totals, &start.totals),
+                started_at_ms: to_epoch_ms(end.wall),
+                ended_at_ms: to_epoch_ms(start.wall),
+            });
+        }
         self.set = Some(Set {
             baseline: start.totals.clone(),
             started_at: start.wall,
@@ -297,6 +314,12 @@ impl AppState {
             .find(|&i| self.history[i].rate >= threshold)
             .unwrap_or(len - window - 1);
         let end = &self.history[end];
+        self.periods.push(PeriodView {
+            kind: PeriodKind::Set,
+            distance_m: total_since(&set.baseline, &end.totals),
+            started_at_ms: to_epoch_ms(set.started_at),
+            ended_at_ms: to_epoch_ms(end.wall),
+        });
         set.ended = Some(SetEnd {
             at: end.at,
             wall: end.wall,
@@ -318,6 +341,7 @@ impl AppState {
         if now.duration_since(end.at) >= self.config.session_timeout {
             self.session = None;
             self.set = None;
+            self.periods.clear();
         }
     }
 
@@ -360,6 +384,7 @@ impl AppState {
                 distance_m: devices.iter().map(|d| d.session_distance_m).sum(),
                 started_at_ms: to_epoch_ms(session.started_at),
             }),
+            periods: self.periods.clone(),
             devices,
         }
     }
@@ -371,6 +396,13 @@ fn distance_since(baseline: &Totals, totals: &Totals, id: u16) -> f64 {
     totals.get(&id).map_or(0.0, |total| {
         (total - baseline.get(&id).copied().unwrap_or(0.0)).max(0.0)
     })
+}
+
+fn total_since(baseline: &Totals, totals: &Totals) -> f64 {
+    totals
+        .keys()
+        .map(|id| distance_since(baseline, totals, *id))
+        .sum()
 }
 
 fn mean(values: impl Iterator<Item = f64>) -> f64 {
@@ -469,6 +501,11 @@ mod tests {
             (set, session)
         }
 
+        fn periods(&self) -> Vec<PeriodView> {
+            let WsMessage::State { periods, .. } = self.state.to_ws_message();
+            periods
+        }
+
         fn row(&self, device_id: u16) -> DeviceRow {
             let WsMessage::State { devices, .. } = self.state.to_ws_message();
             devices
@@ -538,6 +575,40 @@ mod tests {
         assert!((set.distance_m - 2.0 * 15.0 * WORK).abs() < 1e-9);
         let session = session.expect("session continues");
         assert_eq!(h.elapsed_secs(session.started_at_ms), 65);
+    }
+
+    #[test]
+    fn finished_sets_and_the_rests_between_them_are_logged() {
+        let mut h = Harness::new();
+        h.run(5, &all(2, 0.0));
+        h.run(30, &all(2, WORK));
+        h.run(10, &all(2, TRICKLE));
+        // The set has ended; its rest is still running.
+        let periods = h.periods();
+        assert_eq!(periods.len(), 1);
+        assert_eq!(periods[0].kind, PeriodKind::Set);
+        assert_eq!(periods[0].distance_m, 2.0 * 30.0 * WORK);
+        assert_eq!(periods[0].ended_at_ms - periods[0].started_at_ms, 30_000);
+
+        h.run(10, &all(2, TRICKLE));
+        h.run(15, &all(2, WORK));
+        let periods = h.periods();
+        assert_eq!(periods.len(), 2);
+        let rest = &periods[1];
+        assert_eq!(rest.kind, PeriodKind::Rest);
+        assert!((rest.distance_m - 2.0 * 20.0 * TRICKLE).abs() < 1e-9);
+        // Contiguous: the rest spans from the set's end to the next start.
+        assert_eq!(rest.started_at_ms, periods[0].ended_at_ms);
+        assert_eq!(rest.ended_at_ms, h.view().0.unwrap().started_at_ms);
+    }
+
+    #[test]
+    fn period_log_is_cleared_when_the_session_times_out() {
+        let mut h = Harness::new();
+        h.run(30, &all(2, WORK));
+        h.run(60, &all(2, TRICKLE));
+        assert!(h.view().1.is_none());
+        assert!(h.periods().is_empty());
     }
 
     #[test]

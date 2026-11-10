@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import DeviceTable from "./DeviceTable.vue";
+import PeriodTable from "./PeriodTable.vue";
 import SessionSummary from "./SessionSummary.vue";
 import SetSummary from "./SetSummary.vue";
-import type { DeviceRow, SetView } from "../api/types";
+import type { DeviceRow, PeriodView, SetView } from "../api/types";
 
 const NOW = 1_000_000;
 const secondsAgo = (s: number) => NOW - s * 1000;
@@ -21,6 +22,14 @@ const device = (over: Partial<DeviceRow> = {}): DeviceRow => ({
   set_distance_m: 0,
   session_distance_m: 0,
   last_seen_ms: NOW,
+  ...over,
+});
+
+const period = (over: Partial<PeriodView> = {}): PeriodView => ({
+  kind: "set",
+  distance_m: 0,
+  started_at_ms: NOW,
+  ended_at_ms: NOW,
   ...over,
 });
 
@@ -97,5 +106,25 @@ describe("DeviceTable", () => {
     });
     const stale = wrapper.findAll("tbody tr").map((tr) => tr.classes("stale"));
     expect(stale).toEqual([false, true]);
+  });
+});
+
+describe("PeriodTable", () => {
+  it("numbers the sets and lists the most recent period first", () => {
+    const wrapper = mount(PeriodTable, {
+      props: {
+        periods: [
+          period({ distance_m: 1500, started_at_ms: secondsAgo(300), ended_at_ms: secondsAgo(180) }),
+          period({ kind: "rest", distance_m: 40, started_at_ms: secondsAgo(180), ended_at_ms: secondsAgo(90) }),
+          period({ distance_m: 800, started_at_ms: secondsAgo(90), ended_at_ms: secondsAgo(30) }),
+        ],
+      },
+    });
+    const rows = wrapper.findAll("tbody tr").map((tr) => tr.findAll("td").map((td) => td.text()));
+    expect(rows).toEqual([
+      ["Set 2", "1:00", "800 m"],
+      ["Rest", "1:30", "40 m"],
+      ["Set 1", "2:00", "1.50 km"],
+    ]);
   });
 });

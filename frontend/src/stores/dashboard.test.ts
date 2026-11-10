@@ -7,7 +7,7 @@ vi.mock("../api/ws", () => ({ connect: vi.fn() }));
 const { connect } = await import("../api/ws");
 const { useDashboardStore } = await import("./dashboard");
 
-const STATE: StateMessage = { type: "state", set: null, session: null, devices: [] };
+const STATE: StateMessage = { type: "state", set: null, session: null, periods: [], devices: [] };
 
 let callbacks: WsCallbacks;
 const disconnect = vi.fn();

@@ -23,11 +23,22 @@ export interface SessionView {
   started_at_ms: number;
 }
 
+// A finished set, or the rest between two sets.
+export interface PeriodView {
+  kind: "set" | "rest";
+  distance_m: number;
+  started_at_ms: number;
+  ended_at_ms: number;
+}
+
 export interface StateMessage {
   type: "state";
   // null when no session is running.
   set: SetView | null;
   // null until the first set starts, and again after the session times out.
   session: SessionView | null;
+  // The session's finished sets and the rests between them, oldest first.
+  // A rest is added once the set after it starts.
+  periods: PeriodView[];
   devices: DeviceRow[];
 }

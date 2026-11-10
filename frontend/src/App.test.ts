@@ -29,6 +29,7 @@ it("connects on mount, renders pushed state, and disconnects on unmount", async 
     type: "state",
     set: { distance_m: 420, started_at_ms: Date.now(), ended_at_ms: null },
     session: { distance_m: 1420, started_at_ms: Date.now() },
+    periods: [],
     devices: [
       {
         device_id: 7,
