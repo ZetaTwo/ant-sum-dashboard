@@ -4,6 +4,20 @@ Only the frontend follows the fullstack-webapp skill; the backend is a
 single-binary axum app with in-memory state and no database, auth or REST
 API.
 
+## Releases
+
+Changes land on `main` in their own commits first. A release is then:
+
+1. Bump `version` in `backend/Cargo.toml` and `frontend/package.json`
+   (keep them equal), then `cargo update -p ant-sum-dashboard --offline`
+   in `backend/` to sync `Cargo.lock`.
+2. Commit just those three files as `Release X.Y.Z`.
+3. Tag it with a lightweight tag `vX.Y.Z` and `git push origin main vX.Y.Z`.
+
+The tag push triggers `.github/workflows/release.yml`, which builds the
+Linux and Windows binaries and publishes a GitHub release with generated
+notes. Semver: new features bump the minor version, fixes the patch.
+
 ## Deviations from fullstack-webapp
 
 - 2026-10-20 — No `vue-router` — a single view, nothing to route — Frontend
