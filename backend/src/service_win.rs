@@ -87,9 +87,9 @@ fn run_service() -> anyhow::Result<()> {
     }));
 
     // Bounded rather than an implicit `drop(rt)`: the ANT+ USB polling loop
-    // only notices the dropped update channel on its next synchronous poll
-    // iteration (bounded by the ANT+ broadcast interval), and there's no
-    // persisted state to lose by not waiting for it. Capping this here
+    // notices the closed update channel on its next poll, but a driver call
+    // that hangs would block it, and there's no persisted state to lose by
+    // not waiting for it. Capping this here
     // means we reliably report Stopped quickly instead of risking the SCM
     // deciding we didn't respond in time and force-killing the process.
     rt.shutdown_timeout(Duration::from_secs(5));

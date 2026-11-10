@@ -11,8 +11,8 @@ use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, GetMessageW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostThreadMessageW,
-    SW_SHOWNORMAL, TranslateMessage, WM_QUIT,
+    DispatchMessageW, GetMessageW, MB_ICONERROR, MB_OK, MSG, MessageBoxW, PostQuitMessage,
+    PostThreadMessageW, SW_SHOWNORMAL, TranslateMessage, WM_QUIT,
 };
 
 use crate::cli::Cli;
@@ -64,12 +64,19 @@ fn run_tray(cli: Cli) -> anyhow::Result<()> {
         if event.id == open_id {
             open_in_browser(&menu_url);
         } else if event.id == quit_id {
+            tracing::info!("quit requested from the tray");
             let _ = shutdown_tx.send(true);
+            // Runs on the UI thread, so the message loop ends right here
+            // instead of waiting for the server: a menu opened in the
+            // meantime would run its own modal loop, which can swallow a
+            // WM_QUIT posted from another thread.
+            unsafe { PostQuitMessage(0) };
         }
     }));
 
-    // The tray icon's window above created this thread's message queue, so
-    // the server thread can always post WM_QUIT to it.
+    // For when the server stops on its own, e.g. the port is taken. The
+    // tray icon's window above created this thread's message queue, so the
+    // server thread can always post to it.
     let ui_thread = unsafe { GetCurrentThreadId() };
     let server = std::thread::spawn(move || {
         let result = serve(cli, async move {
@@ -80,9 +87,11 @@ fn run_tray(cli: Cli) -> anyhow::Result<()> {
     });
 
     pump_messages();
-    server
+    let result = server
         .join()
-        .map_err(|_| anyhow::anyhow!("server thread panicked"))?
+        .map_err(|_| anyhow::anyhow!("server thread panicked"))?;
+    tracing::info!("server thread stopped, exiting");
+    result
 }
 
 fn serve(
@@ -91,7 +100,8 @@ fn serve(
 ) -> anyhow::Result<()> {
     let rt = tokio::runtime::Runtime::new()?;
     let result = rt.block_on(crate::app::run(cli, shutdown));
-    // Bounded: the blocking USB thread only notices shutdown on its next poll.
+    // The blocking USB thread notices shutdown on its next poll; the
+    // timeout only bounds a driver call that hangs.
     rt.shutdown_timeout(Duration::from_secs(5));
     result
 }

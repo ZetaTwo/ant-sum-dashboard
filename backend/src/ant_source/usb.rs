@@ -168,6 +168,11 @@ fn run_connection<E: Debug, D: Driver<E>>(
     let mut last_probe = Instant::now();
 
     loop {
+        // The receiver goes when the runtime shuts down. Checked every poll,
+        // since without broadcasts no send would fail to notice it.
+        if tx.is_closed() {
+            return Ok(());
+        }
         while let Some(message) = next_message(driver)? {
             last_rx = Instant::now();
             let Some(update) = to_device_update(&message, accumulators) else {
@@ -583,6 +588,24 @@ mod tests {
         let (tx, rx) = mpsc::channel(1);
         drop(rx);
         let result = run_connection(&mut driver, &tx, &mut Accumulators::new(), &TEST_TIMING);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn stops_without_broadcasts_once_the_receiver_is_gone() {
+        let (tx, rx) = mpsc::channel(1);
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            // Probes are answered, so the quiet connection never stalls.
+            let mut driver = SerialDriver::<_, StubPin>::new(FakeStick::new(Vec::new()), None);
+            let result = run_connection(&mut driver, &tx, &mut Accumulators::new(), &TEST_TIMING);
+            let _ = done_tx.send(result);
+        });
+        std::thread::sleep(TEST_TIMING.stall_timeout);
+        drop(rx);
+        let result = done_rx
+            .recv_timeout(Duration::from_secs(1))
+            .expect("connection should stop once the receiver is gone");
         assert!(result.is_ok());
     }
 }
