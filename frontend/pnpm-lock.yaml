@@ -162,6 +162,10 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  glob@>=9 <15.0.14: ^15.0.14
+  minimatch@>=7 <11.0.8: ^11.0.8
+
 importers:
 
   .:
