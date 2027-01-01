@@ -1,9 +1,22 @@
+# Tests and builds everything on every pull request and push to main, and once a month so breakage from
+# the outside (toolchain, runner) shows up. release.yml publishes on tags.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 4 15 * *"
+  workflow_dispatch:
+
+# Per event, so a monthly run never cancels a push to main.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   test-backend:
@@ -36,3 +49,18 @@ jobs:
     uses: ./.github/workflows/build.yml
     with:
       retention-days: 7
+
+  # Known vulnerabilities in the dependencies.
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit -f backend/Cargo.lock
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - run: pnpm audit
+        working-directory: frontend

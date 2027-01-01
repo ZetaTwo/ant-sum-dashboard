@@ -1,5 +1,7 @@
 # ANT+ Sum Dashboard
 
+[![CI](https://github.com/ZetaTwo/ant-sum-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/ZetaTwo/ant-sum-dashboard/actions/workflows/ci.yml)
+
 A live dashboard that sums the distance covered on multiple ANT+ training
 devices (bikes, rowers, ski ergs) into one cumulative number, with a
 per-device breakdown, streamed to a browser in real time.
