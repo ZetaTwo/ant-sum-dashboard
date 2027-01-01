@@ -3,6 +3,7 @@
 //! session: the server runs on a background thread while the main thread
 //! pumps the Win32 messages the tray icon and its menu depend on.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -60,7 +61,7 @@ fn run_tray(cli: Cli) -> anyhow::Result<()> {
 
     let (open_id, quit_id) = (open_item.id().clone(), quit_item.id().clone());
     let menu_url = url.clone();
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         if event.id == open_id {
             open_in_browser(&menu_url);
         } else if event.id == quit_id {
@@ -72,7 +73,7 @@ fn run_tray(cli: Cli) -> anyhow::Result<()> {
             // WM_QUIT posted from another thread.
             unsafe { PostQuitMessage(0) };
         }
-    }));
+    })));
 
     // For when the server stops on its own, e.g. the port is taken. The
     // tray icon's window above created this thread's message queue, so the
